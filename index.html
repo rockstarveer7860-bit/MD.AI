@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal AI Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+        pre { background: #111827; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; margin: 0.5rem 0; }
+    </style>
+</head>
+<body class="bg-[#131314] text-gray-200 h-screen flex overflow-hidden">
+
+    <aside id="sidebar" class="w-64 bg-[#1e1f20] flex-shrink-0 flex flex-col transition-all duration-300">
+        <div class="p-4">
+            <button onclick="createNewChat()" class="w-full flex items-center gap-3 px-4 py-3 bg-[#28292a] hover:bg-[#333537] rounded-full text-sm transition">
+                <i data-lucide="plus" class="w-5 h-5"></i> New Chat
+            </button>
+        </div>
+        
+        <div id="chat-history" class="flex-1 overflow-y-auto custom-scrollbar px-2 space-y-1">
+            </div>
+
+        <div class="p-4 border-t border-gray-700">
+            <button onclick="toggleModal('settings-modal')" class="flex items-center gap-3 w-full p-3 hover:bg-[#28292a] rounded-lg transition">
+                <i data-lucide="settings" class="w-5 h-5"></i> Settings
+            </button>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col relative">
+        <header class="p-4 flex justify-between items-center bg-[#131314]">
+            <h2 id="current-model-display" class="font-medium text-gray-400 text-sm">OpenRouter / Gemini</h2>
+            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-500 to-purple-500"></div>
+        </header>
+
+        <div id="chat-container" class="flex-1 overflow-y-auto custom-scrollbar p-4 md:px-24 space-y-6">
+            <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center space-y-4">
+                <h1 class="text-4xl font-semibold bg-gradient-to-r from-blue-400 via-purple-400 to-red-400 bg-clip-text text-transparent">Hello, Builder</h1>
+                <p class="text-gray-400">Configure your API key in settings to start chatting.</p>
+            </div>
+        </div>
+
+        <div class="p-4 md:px-24 pb-8">
+            <div class="max-w-4xl mx-auto relative">
+                <textarea id="user-input" rows="1" placeholder="Enter a prompt here..." 
+                    class="w-full bg-[#1e1f20] text-white rounded-2xl py-4 pl-6 pr-14 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none overflow-hidden"></textarea>
+                <button id="send-btn" class="absolute right-4 bottom-3 p-2 hover:bg-gray-700 rounded-full transition">
+                    <i data-lucide="send-horizontal" class="w-6 h-6 text-blue-400"></i>
+                </button>
+            </div>
+            <p class="text-center text-[10px] text-gray-500 mt-3">AI may display inaccurate info, including about people, so double-check its responses.</p>
+        </div>
+    </main>
+
+    <div id="settings-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
+        <div class="bg-[#1e1f20] p-6 rounded-2xl w-full max-w-md border border-gray-700">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-semibold">Settings</h3>
+                <button onclick="toggleModal('settings-modal')"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm mb-2 text-gray-400">OpenRouter API Key</label>
+                    <input type="password" id="api-key" placeholder="sk-or-..." class="w-full bg-[#131314] border border-gray-700 rounded-lg p-2.5 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm mb-2 text-gray-400">Model Name</label>
+                    <input type="text" id="model-name" placeholder="google/gemini-pro-1.5-exp" class="w-full bg-[#131314] border border-gray-700 rounded-lg p-2.5 focus:outline-none focus:border-blue-500">
+                </div>
+                <button onclick="saveSettings()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg transition">Save Configuration</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let chats = JSON.parse(localStorage.getItem('ai_chats') || '[]');
+        let currentChatId = null;
+        let config = JSON.parse(localStorage.getItem('ai_config') || '{"apiKey":"","model":"google/gemini-2.0-flash-exp:free"}');
+
+        // Initialization
+        window.onload = () => {
+            lucide.createIcons();
+            renderHistory();
+            loadConfigFields();
+            setupAutoResize();
+        };
+
+        function loadConfigFields() {
+            document.getElementById('api-key').value = config.apiKey;
+            document.getElementById('model-name').value = config.model;
+            document.getElementById('current-model-display').innerText = config.model;
+        }
+
+        function saveSettings() {
+            config.apiKey = document.getElementById('api-key').value;
+            config.model = document.getElementById('model-name').value;
+            localStorage.setItem('ai_config', JSON.stringify(config));
+            document.getElementById('current-model-display').innerText = config.model;
+            toggleModal('settings-modal');
+        }
+
+        function toggleModal(id) {
+            document.getElementById(id).classList.toggle('hidden');
+        }
+
+        function setupAutoResize() {
+            const textarea = document.getElementById('user-input');
+            textarea.addEventListener('input', () => {
+                textarea.style.height = 'auto';
+                textarea.style.height = textarea.scrollHeight + 'px';
+            });
+        }
+
+        // Chat Logic
+        async function sendMessage() {
+            const input = document.getElementById('user-input');
+            const prompt = input.value.trim();
+            if (!prompt || !config.apiKey) {
+                if(!config.apiKey) alert("Please add your OpenRouter API Key in Settings");
+                return;
+            }
+
+            if (!currentChatId) createNewChat(prompt);
+            
+            const chat = chats.find(c => c.id === currentChatId);
+            chat.messages.push({ role: 'user', content: prompt });
+            
+            input.value = '';
+            input.style.height = 'auto';
+            renderMessages();
+
+            // AI Response Placeholder
+            const aiMsgIndex = chat.messages.push({ role: 'assistant', content: '...' }) - 1;
+            renderMessages();
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${config.apiKey}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        "model": config.model,
+                        "messages": chat.messages.filter(m => m.content !== '...')
+                    })
+                });
+
+                const data = await response.json();
+                chat.messages[aiMsgIndex].content = data.choices[0].message.content;
+            } catch (error) {
+                chat.messages[aiMsgIndex].content = "Error: Could not connect to OpenRouter. Check your API key and network.";
+            }
+
+            saveChats();
+            renderMessages();
+        }
+
+        function createNewChat(firstQuery = "New Chat") {
+            const id = Date.now();
+            chats.unshift({
+                id: id,
+                title: firstQuery.substring(0, 30),
+                messages: []
+            });
+            currentChatId = id;
+            saveChats();
+            renderHistory();
+            renderMessages();
+            document.getElementById('welcome-screen')?.remove();
+        }
+
+        function switchChat(id) {
+            currentChatId = id;
+            renderMessages();
+            renderHistory();
+        }
+
+        function saveChats() {
+            localStorage.setItem('ai_chats', JSON.stringify(chats));
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('chat-history');
+            container.innerHTML = chats.map(chat => `
+                <div onclick="switchChat(${chat.id})" class="p-3 text-sm rounded-lg cursor-pointer transition truncate ${currentChatId === chat.id ? 'bg-[#2e2f31]' : 'hover:bg-[#28292a]'}">
+                    <i data-lucide="message-square" class="inline w-4 h-4 mr-2 mb-1"></i> ${chat.title}
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('chat-container');
+            const chat = chats.find(c => c.id === currentChatId);
+            if (!chat) return;
+
+            container.innerHTML = chat.messages.map(m => `
+                <div class="flex gap-4 ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in duration-300">
+                    <div class="max-w-[80%] p-4 rounded-2xl ${m.role === 'user' ? 'bg-[#2e2f31] text-white' : 'bg-transparent text-gray-200'}">
+                        <p class="whitespace-pre-wrap">${m.content}</p>
+                    </div>
+                </div>
+            `).join('');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // Listeners
+        document.getElementById('send-btn').addEventListener('click', sendMessage);
+        document.getElementById('user-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
